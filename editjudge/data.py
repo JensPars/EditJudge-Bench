@@ -9,10 +9,12 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("EJB_DATA", REPO / "data"))
 
-# EditJudge-Bench on Hugging Face, pinned to the version used in the paper
-DATASET_REPO, DATASET_REVISION = "JensParslov/EditJudge-Bench", "v1.1"
-BENCHMARK = REPO / "data" / "benchmark.parquet"   # byte-identical copy of the dataset's benchmark.parquet
-BENCHMARK_SHA256 = "ebb449ae7ab3296df2320c9b0cb6f5d927ecac513838e3edd53b3553d7923833"
+# EditJudge-Bench on Hugging Face, pinned to the version used in the paper: a commit on main whose
+# images and parquet files are identical to tag v1.0
+DATASET_REPO = "JensParslov/EditJudge-Bench"
+DATASET_REVISION = "d0074c3a2560347db0b4a0d98339d5757cd1af9e"
+BENCHMARK = REPO / "data" / "benchmark.parquet"   # the 1,382 pairs of the dataset's curated.parquet
+CURATED_SHA256 = "064aa0204db2ff652a7afc545791c812542affa9a0e222b3f517edc87222e778"  # curated.parquet at that commit
 IMAGES = DATA / "editjudge-bench"                   # images/<sample_id>/{before,after}.png
 
 # Saved predictions behind every number in the paper
@@ -52,12 +54,20 @@ def load_benchmark(with_images: bool = False) -> pd.DataFrame:
 
 def download_images():
     from huggingface_hub import snapshot_download
-    print(f"Downloading {DATASET_REPO}@{DATASET_REVISION} (~8 GB) -> {IMAGES}")
-    snapshot_download(DATASET_REPO, repo_type="dataset", revision=DATASET_REVISION, local_dir=IMAGES)
-    if sha256(IMAGES / "benchmark.parquet") != BENCHMARK_SHA256:
-        raise SystemExit("benchmark.parquet does not match the pinned version")
-    n = sum(1 for _ in (IMAGES / "images").glob("*/*.png"))
-    print(f"OK: {n} images")
+    from huggingface_hub.errors import GatedRepoError
+    print(f"Downloading {DATASET_REPO}@{DATASET_REVISION[:7]} (~8 GB) -> {IMAGES}")
+    try:
+        snapshot_download(DATASET_REPO, repo_type="dataset", revision=DATASET_REVISION, local_dir=IMAGES)
+    except GatedRepoError:
+        raise SystemExit(f"The dataset is gated: accept its terms at https://huggingface.co/datasets/{DATASET_REPO}, "
+                         "then log in with: uv run hf auth login") from None
+    if sha256(IMAGES / "curated.parquet") != CURATED_SHA256:
+        raise SystemExit("curated.parquet does not match the pinned version")
+    df = load_benchmark()
+    missing = [p for p in pd.concat([df["before"], df["after"]]) if not (IMAGES / p).is_file()]
+    if missing:
+        raise SystemExit(f"{len(missing)} benchmark images missing (e.g. {missing[0]}). Run the download again.")
+    print(f"OK: {2 * len(df)} benchmark images")
 
 
 # ---------------------------------------------------------------------------

@@ -34,6 +34,9 @@ One config per paper run, with every setting fixed:
 | `configs/ejb/` | Tables 1, 2, 5, Fig. 5 |
 | `configs/gab/`, `configs/erb/` | Tables 3, 4 (GenAI-Bench, EditReward-Bench) |
 
+The images are gated: accept the terms on the [dataset page](https://huggingface.co/datasets/JensParslov/EditJudge-Bench)
+and log in with `uv run hf auth login` before downloading them.
+
 ```bash
 uv run editjudge download images                                         # 8 GB, once
 uv run --extra vllm editjudge run configs/ejb/logprob__qwen3-vl-8b.toml  # add --limit 5 for a smoke test
